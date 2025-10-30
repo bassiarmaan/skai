@@ -11,3 +11,4 @@ gooey~=1.0.8.1
 # https://github.com/chriskiehl/Gooey/issues/887#issuecomment-1680192972
 colored==1.4.4
 re-wx==0.0.10
+Flask~=3.0
