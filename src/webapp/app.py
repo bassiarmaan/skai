@@ -15,6 +15,7 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 from stone.api import process  # type: ignore
+from webapp.product_matcher import find_product_match  # type: ignore
 
 
 app = Flask(__name__)
@@ -77,6 +78,35 @@ INDEX_HTML = """
             </div>
           </div>
         {% endif %}
+        {% if results.product_match %}
+          <div style="margin-top:16px;padding-top:16px;border-top:1px solid #e5e7eb;">
+            <h3 style="margin:0 0 12px 0;">Recommended Products</h3>
+            
+            <!-- Matched Shade -->
+            <div style="margin-bottom:16px;padding:12px;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;">
+              <div style="font-weight:600;margin-bottom:8px;color:#6b7280;font-size:0.875rem;">MATCH</div>
+              <div><strong>{{ results.product_match.brandName }} - {{ results.product_match.productName }}</strong></div>
+              <div class="muted">Shade: {{ results.product_match.shadeName }}</div>
+              <div class="muted">Price: {{ results.product_match.price }}</div>
+              <div style="margin-top:8px;">
+                <a href="{{ results.product_match.url }}" target="_blank" style="color:#2563eb;text-decoration:none;">View Product →</a>
+              </div>
+            </div>
+            
+            <!-- Lighter Shade (for concealer) -->
+            {% if results.product_match.lighterShade %}
+            <div style="padding:12px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;">
+              <div style="font-weight:600;margin-bottom:8px;color:#0369a1;font-size:0.875rem;">1 SHADE LIGHTER (RECOMMENDED FOR CONCEALER)</div>
+              <div><strong>{{ results.product_match.lighterShade.brandName }} - {{ results.product_match.lighterShade.productName }}</strong></div>
+              <div class="muted">Shade: {{ results.product_match.lighterShade.shadeName }}</div>
+              <div class="muted">Price: {{ results.product_match.lighterShade.price }}</div>
+              <div style="margin-top:8px;">
+                <a href="{{ results.product_match.lighterShade.url }}" target="_blank" style="color:#2563eb;text-decoration:none;">View Product →</a>
+              </div>
+            </div>
+            {% endif %}
+          </div>
+        {% endif %}
       </div>
       {% endif %}
     </div>
@@ -91,10 +121,22 @@ def extract_results(record: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "primary_hex": None,
             "all_faces": [],
+            "product_match": None,
         }
     # Choose the first detected face as primary
     primary = faces[0]
     primary_hex = primary.get("skin_tone")
+    
+    # Find matching product for the primary hex code
+    product_match = None
+    if primary_hex:
+        try:
+            product_match = find_product_match(primary_hex)
+        except Exception as e:
+            # Log error but don't fail the request
+            import logging
+            logging.getLogger(__name__).error(f"Error finding product match: {e}")
+    
     return {
         "primary_hex": primary_hex,
         "all_faces": [
@@ -106,6 +148,7 @@ def extract_results(record: Dict[str, Any]) -> Dict[str, Any]:
             }
             for f in faces
         ],
+        "product_match": product_match,
     }
 
 
