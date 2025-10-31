@@ -214,10 +214,6 @@ INDEX_HTML = """<!doctype html>
   </head>
   <body>
     <div class="container">
-      <div class="header">
-        <h1>Skin Tone Analyzer</h1>
-        <p>Discover your perfect concealer match with AI-powered color science</p>
-      </div>
       <div class="card">
         <div class="upload-section">
           <form method="post" action="/analyze" enctype="multipart/form-data" id="uploadForm">
@@ -235,33 +231,11 @@ INDEX_HTML = """<!doctype html>
         </div>
         {% endif %}
         {% if results %}
+        <!-- All data is available but hidden: primary_hex, all_faces, etc. -->
+        <!-- API endpoints (/api/analyze, /api/analyze_base64) return full data -->
         <div class="result-section">
-          <div class="skin-tone-display">
-            <div class="skin-tone-title">Detected Skin Tone</div>
-            <div class="swatch-container">
-              <div class="swatch-large" style="background: {{ results.primary_hex }}"></div>
-              <div class="hex-code">{{ results.primary_hex }}</div>
-            </div>
-            {% if results.all_faces %}
-            <div style="margin-top: 1.5rem;">
-              <div class="muted" style="margin-bottom: 0.75rem; font-size: 0.875rem; font-weight: 600;">All Detected Faces</div>
-              <div class="faces-grid">
-                {% for face in results.all_faces %}
-                <div class="face-card">
-                  <div class="swatch-small" style="background: {{ face.skin_tone }}"></div>
-                  <div class="face-info">
-                    <div class="face-hex">{{ face.skin_tone }}</div>
-                    <div class="face-meta">Label: {{ face.tone_label }} • Accuracy: {{ face.accuracy }}%</div>
-                  </div>
-                </div>
-                {% endfor %}
-              </div>
-            </div>
-            {% endif %}
-          </div>
           {% if results.product_match %}
           <div class="products-section">
-            <div class="products-title">Recommended Products</div>
             <div class="product-card">
               <span class="product-badge">Match</span>
               <div class="product-name">{{ results.product_match.brandName }}<br>{{ results.product_match.productName }}</div>
