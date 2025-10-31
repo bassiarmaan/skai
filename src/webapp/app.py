@@ -236,8 +236,11 @@ INDEX_HTML = """<!doctype html>
         <div class="result-section">
           {% if results.product_match %}
           <div class="products-section">
+            <div class="muted" style="margin-bottom:1rem; font-size:0.9375rem;">
+              Two possible concealer recommendations: one lighter and one darker.
+            </div>
             <div class="product-card">
-              <span class="product-badge">Match</span>
+              <span class="product-badge">Darker Option</span>
               <div class="product-name">{{ results.product_match.brandName }}<br>{{ results.product_match.productName }}</div>
               <div class="product-detail">
                 <strong>Shade:</strong> {{ results.product_match.shadeName }}
@@ -248,21 +251,19 @@ INDEX_HTML = """<!doctype html>
               <a href="{{ results.product_match.url }}" target="_blank" class="product-link">View Product</a>
             </div>
             {% if results.product_match.lighterShade %}
-            <div class="product-card highlighted">
-              <span class="product-badge">⭐ Recommended for Concealer</span>
+            <div class="product-card">
+              <span class="product-badge">Lighter Option</span>
               <div class="product-name">{{ results.product_match.lighterShade.brandName }}<br>{{ results.product_match.lighterShade.productName }}</div>
               <div class="product-detail">
                 <strong>Shade:</strong> {{ results.product_match.lighterShade.shadeName }}
               </div>
-              <div class="product-detail" style="margin-bottom: 0.25rem;">
+              <div class="product-detail">
                 <strong>Price:</strong> {{ results.product_match.lighterShade.price }}
-              </div>
-              <div class="muted" style="font-size: 0.8125rem; margin-top: 0.5rem;">
-                💡 One shade lighter is recommended for concealer application
               </div>
               <a href="{{ results.product_match.lighterShade.url }}" target="_blank" class="product-link">View Product</a>
             </div>
             {% endif %}
+            
           </div>
           {% endif %}
         </div>

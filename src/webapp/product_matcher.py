@@ -146,6 +146,10 @@ class ProductMatcher:
             lighter_match = self._find_lighter_shade(target_lab, matched_lab, product_idx, shade_idx)
             if lighter_match:
                 result["lighterShade"] = lighter_match
+            # Also find a darker shade recommendation
+            darker_match = self._find_darker_shade(target_lab, matched_lab, product_idx, shade_idx)
+            if darker_match:
+                result["darkerShade"] = darker_match
         
         return result
     
@@ -233,6 +237,69 @@ class ProductMatcher:
             product_idx, shade_idx, shade_hex, distance = lighter_match_all
             return self._build_product_info(product_idx, shade_idx, shade_hex, distance)
         
+        return None
+
+    def _find_darker_shade(self, target_lab: LabColor, matched_lab: LabColor, matched_product_idx: int, matched_shade_idx: int) -> Optional[Dict]:
+        """
+        Find a darker shade than the matched shade, preferably from the same product.
+        """
+        matched_l_value = matched_lab.lab_l
+        target_l_value = target_lab.lab_l
+
+        # Try same product first
+        matched_product = self.products[matched_product_idx]
+        darker_in_same_product = None
+        min_distance_same_product = float('inf')
+
+        for shade_idx, shade in enumerate(matched_product.get("shades", [])):
+            shade_hex = shade.get("swatchDominantHex")
+            if not shade_hex:
+                continue
+            try:
+                shade_lab = self._hex_to_lab(shade_hex)
+                shade_l_value = shade_lab.lab_l
+                # Darker than both the match and target
+                if shade_l_value < matched_l_value and shade_l_value < target_l_value:
+                    distance = delta_e_cie2000(shade_lab, matched_lab)
+                    if distance < min_distance_same_product:
+                        min_distance_same_product = distance
+                        darker_in_same_product = (matched_product_idx, shade_idx, shade_hex)
+            except (ValueError, Exception):
+                continue
+
+        if darker_in_same_product:
+            product_idx, shade_idx, shade_hex = darker_in_same_product
+            try:
+                shade_lab = self._hex_to_lab(shade_hex)
+                distance = delta_e_cie2000(target_lab, shade_lab)
+                return self._build_product_info(product_idx, shade_idx, shade_hex, distance)
+            except (ValueError, Exception):
+                pass
+
+        # Search all products
+        min_distance_all = float('inf')
+        darker_match_all = None
+
+        for shade_hex, product_idx, shade_idx in self.shades_map:
+            if product_idx == matched_product_idx and shade_idx == matched_shade_idx:
+                continue
+            try:
+                shade_lab = self._hex_to_lab(shade_hex)
+                shade_l_value = shade_lab.lab_l
+                if shade_l_value < matched_l_value and shade_l_value < target_l_value:
+                    distance_to_match = delta_e_cie2000(shade_lab, matched_lab)
+                    distance_to_target = delta_e_cie2000(shade_lab, target_lab)
+                    combined_distance = 0.7 * distance_to_match + 0.3 * distance_to_target
+                    if combined_distance < min_distance_all:
+                        min_distance_all = combined_distance
+                        darker_match_all = (product_idx, shade_idx, shade_hex, distance_to_target)
+            except (ValueError, Exception):
+                continue
+
+        if darker_match_all:
+            product_idx, shade_idx, shade_hex, distance = darker_match_all
+            return self._build_product_info(product_idx, shade_idx, shade_hex, distance)
+
         return None
 
 
