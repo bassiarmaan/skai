@@ -236,9 +236,6 @@ INDEX_HTML = """<!doctype html>
         <div class="result-section">
           {% if results.product_match %}
           <div class="products-section">
-            <div class="muted" style="margin-bottom:1rem; font-size:0.9375rem;">
-              Two possible concealer recommendations: one lighter and one darker.
-            </div>
             <div class="product-card">
               <span class="product-badge">Darker Option</span>
               <div class="product-name">{{ results.product_match.brandName }}<br>{{ results.product_match.productName }}</div>
