@@ -23,96 +23,297 @@ CORS(app, resources={r"/api/*": {"origins": "*"}})
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10MB upload cap for safety
 
 
-INDEX_HTML = """
-<!doctype html>
+INDEX_HTML = """<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Skin Tone Hex Detector</title>
+    <title>Skin Tone Analyzer | Find Your Perfect Match</title>
     <style>
-      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 2rem; }
-      .card { max-width: 720px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
-      .row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-      .swatch { width: 48px; height: 48px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.1); }
-      .result { margin-top: 16px; padding: 12px; background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 8px; }
-      .muted { color: #6b7280; }
-      button { background: #111827; color: white; padding: 10px 16px; border: 0; border-radius: 8px; cursor: pointer; }
-      button:disabled { background: #9ca3af; cursor: not-allowed; }
-      input[type=file] { padding: 12px; border: 1px dashed #cbd5e1; border-radius: 8px; width: 100%; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      :root {
+        --primary: #60a5fa; --primary-dark: #3b82f6; --secondary: #7dd3fc;
+        --accent: #38bdf8; --success: #10b981; --error: #ef4444;
+        --bg: linear-gradient(135deg, #93c5fd 0%, #bfdbfe 50%, #dbeafe 100%);
+        --card-bg: rgba(255, 255, 255, 0.98); --text-primary: #1e3a8a;
+        --text-secondary: #3b82f6; --border: rgba(59, 130, 246, 0.2);
+        --shadow: 0 20px 25px -5px rgba(59, 130, 246, 0.15), 0 10px 10px -5px rgba(59, 130, 246, 0.1);
+        --shadow-lg: 0 25px 50px -12px rgba(59, 130, 246, 0.25);
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+        background: var(--bg); min-height: 100vh; padding: 2rem 1rem; line-height: 1.6; color: var(--text-primary);
+      }
+      .container { max-width: 900px; margin: 0 auto; }
+      .header { text-align: center; margin-bottom: 3rem; animation: fadeInDown 0.6s ease-out; }
+      .header h1 {
+        font-size: 2.5rem; font-weight: 800;
+        background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 50%, #7dd3fc 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        background-clip: text; margin-bottom: 0.5rem; letter-spacing: -0.02em;
+      }
+      .header p { font-size: 1.125rem; color: rgba(30, 58, 138, 0.8); font-weight: 300; }
+      .card {
+        background: var(--card-bg); backdrop-filter: blur(10px); border-radius: 24px;
+        padding: 2.5rem; box-shadow: var(--shadow-lg); margin-bottom: 2rem;
+        animation: fadeInUp 0.6s ease-out; border: 1px solid rgba(255, 255, 255, 0.2);
+      }
+      .upload-section { text-align: center; }
+      .upload-label {
+        display: block; cursor: pointer; padding: 3rem 2rem;
+        border: 3px dashed rgba(96, 165, 250, 0.4); border-radius: 16px;
+        background: linear-gradient(135deg, rgba(96, 165, 250, 0.08) 0%, rgba(125, 211, 252, 0.08) 100%);
+        transition: all 0.3s ease; position: relative; overflow: hidden;
+      }
+      .upload-label:hover {
+        border-color: var(--primary);
+        background: linear-gradient(135deg, rgba(96, 165, 250, 0.15) 0%, rgba(125, 211, 252, 0.15) 100%);
+        transform: translateY(-2px); box-shadow: var(--shadow);
+      }
+      .upload-label::before { content: '📸'; font-size: 3rem; display: block; margin-bottom: 1rem; }
+      .upload-label input[type="file"] {
+        position: absolute; opacity: 0; width: 100%; height: 100%; cursor: pointer;
+      }
+      .upload-text { font-size: 1.125rem; font-weight: 600; color: var(--text-primary); margin-bottom: 0.5rem; }
+      .upload-hint { font-size: 0.875rem; color: var(--text-secondary); }
+      button {
+        background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+        color: white; padding: 1rem 2.5rem; border: none; border-radius: 12px;
+        font-size: 1rem; font-weight: 600; cursor: pointer; transition: all 0.3s ease;
+        box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.4); margin-top: 1.5rem;
+      }
+      button:hover:not(:disabled) {
+        transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(59, 130, 246, 0.5);
+      }
+      button:active:not(:disabled) { transform: translateY(0); }
+      button:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+      .error-box {
+        padding: 1.25rem 1.5rem;
+        background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
+        border-left: 4px solid var(--error); border-radius: 12px; margin-bottom: 1.5rem;
+        animation: shake 0.5s ease;
+      }
+      .error-box strong { color: #991b1b; font-weight: 600; }
+      .result-section { animation: fadeIn 0.8s ease-out; }
+      .skin-tone-display {
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border-radius: 20px; padding: 2rem; margin-bottom: 2rem; border: 1px solid var(--border);
+      }
+      .skin-tone-title {
+        font-size: 1.25rem; font-weight: 700; margin-bottom: 1.5rem; color: var(--text-primary);
+        display: flex; align-items: center; gap: 0.5rem;
+      }
+      .skin-tone-title::before { content: '🎨'; font-size: 1.5rem; }
+      .swatch-container { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
+      .swatch-large {
+        width: 100px; height: 100px; border-radius: 20px; border: 4px solid white;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15); transition: transform 0.3s ease;
+      }
+      .swatch-large:hover { transform: scale(1.05) rotate(5deg); }
+      .hex-code {
+        font-size: 1.5rem; font-weight: 700; font-family: 'Monaco', 'Menlo', monospace;
+        color: var(--primary-dark); background: rgba(96, 165, 250, 0.15);
+        padding: 0.75rem 1.5rem; border-radius: 12px; letter-spacing: 0.05em;
+      }
+      .faces-grid {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1rem; margin-top: 1.5rem;
+      }
+      .face-card {
+        padding: 1rem; background: white; border-radius: 12px; border: 1px solid var(--border);
+        display: flex; align-items: center; gap: 0.75rem; transition: all 0.3s ease;
+      }
+      .face-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+      .swatch-small {
+        width: 40px; height: 40px; border-radius: 10px; border: 2px solid white;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      }
+      .face-info { flex: 1; }
+      .face-hex {
+        font-family: 'Monaco', 'Menlo', monospace; font-weight: 600; color: var(--text-primary);
+        font-size: 0.875rem;
+      }
+      .face-meta { font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.25rem; }
+      .products-section { margin-top: 2rem; padding-top: 2rem; border-top: 2px solid var(--border); }
+      .products-title {
+        font-size: 1.5rem; font-weight: 700; margin-bottom: 1.5rem; color: var(--text-primary);
+        display: flex; align-items: center; gap: 0.5rem;
+      }
+      .products-title::before { content: '✨'; font-size: 1.75rem; }
+      .product-card {
+        background: white; border-radius: 16px; padding: 1.5rem; margin-bottom: 1.5rem;
+        border: 1px solid var(--border); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease; position: relative; overflow: hidden;
+      }
+      .product-card::before {
+        content: ''; position: absolute; top: 0; left: 0; width: 4px; height: 100%;
+        background: linear-gradient(180deg, var(--primary) 0%, var(--secondary) 100%);
+      }
+      .product-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
+      .product-badge {
+        display: inline-block; padding: 0.375rem 0.75rem;
+        background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+        color: white; border-radius: 8px; font-size: 0.75rem; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 1rem;
+      }
+      .product-card.highlighted {
+        background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); border-color: #7dd3fc;
+      }
+      .product-card.highlighted::before {
+        background: linear-gradient(180deg, #60a5fa 0%, #7dd3fc 100%); width: 6px;
+      }
+      .product-card.highlighted .product-badge {
+        background: linear-gradient(135deg, #60a5fa 0%, #38bdf8 100%);
+      }
+      .product-name {
+        font-size: 1.25rem; font-weight: 700; margin-bottom: 0.75rem; color: var(--text-primary);
+        line-height: 1.4;
+      }
+      .product-detail {
+        display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;
+        color: var(--text-secondary); font-size: 0.9375rem;
+      }
+      .product-detail strong { color: var(--text-primary); font-weight: 600; }
+      .product-link {
+        display: inline-flex; align-items: center; gap: 0.5rem; margin-top: 1rem;
+        padding: 0.75rem 1.5rem;
+        background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+        color: white; text-decoration: none; border-radius: 10px; font-weight: 600;
+        transition: all 0.3s ease; box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.4);
+      }
+      .product-link:hover {
+        transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(59, 130, 246, 0.5);
+      }
+      .product-link::after {
+        content: '→'; font-size: 1.25rem; transition: transform 0.3s ease;
+      }
+      .product-link:hover::after { transform: translateX(4px); }
+      .muted { color: var(--text-secondary); }
+      code { font-family: 'Monaco', 'Menlo', monospace; }
+      @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes fadeInUp {
+        from { opacity: 0; transform: translateY(20px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes fadeInDown {
+        from { opacity: 0; transform: translateY(-20px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes shake {
+        0%, 100% { transform: translateX(0); }
+        25% { transform: translateX(-10px); }
+        75% { transform: translateX(10px); }
+      }
+      @media (max-width: 640px) {
+        .header h1 { font-size: 2rem; }
+        .card { padding: 1.5rem; }
+        .swatch-large { width: 80px; height: 80px; }
+        .hex-code { font-size: 1.25rem; padding: 0.5rem 1rem; }
+      }
     </style>
   </head>
   <body>
-    <div class="card">
-      <h2>Skin Tone Hex Detector</h2>
-      <p class="muted">Upload a face photo. We'll analyze it and return the detected skin tone hex code.</p>
-      <form method="post" action="/analyze" enctype="multipart/form-data">
-        <div class="row">
-          <input type="file" name="image" accept="image/*" required>
-          <button type="submit">Analyze</button>
-        </div>
-      </form>
-      {% if error %}
-      <div class="result" style="border-color:#ef4444;background:#fef2f2;">
-        <strong style="color:#991b1b;">Error:</strong> {{ error }}
+    <div class="container">
+      <div class="header">
+        <h1>Skin Tone Analyzer</h1>
+        <p>Discover your perfect concealer match with AI-powered color science</p>
       </div>
-      {% endif %}
-      {% if results %}
-      <div class="result">
-        <h3 style="margin:0 0 8px 0;">Detected Skin Tone</h3>
-        <div class="row">
-          <div class="swatch" style="background: {{ results.primary_hex }}"></div>
-          <code>{{ results.primary_hex }}</code>
+      <div class="card">
+        <div class="upload-section">
+          <form method="post" action="/analyze" enctype="multipart/form-data" id="uploadForm">
+            <label class="upload-label">
+              <input type="file" name="image" accept="image/*" required id="fileInput">
+              <div class="upload-text">Upload Your Photo</div>
+              <div class="upload-hint">Click or drag an image here • JPG, PNG, WEBP supported</div>
+            </label>
+            <button type="submit" id="submitBtn">Analyze Skin Tone</button>
+          </form>
         </div>
-        {% if results.all_faces %}
-          <div style="margin-top:12px;">
-            <div class="muted">All detected faces:</div>
-            <div class="row" style="margin-top:8px;">
-              {% for face in results.all_faces %}
-                <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid #e5e7eb;border-radius:8px;">
-                  <div class="swatch" style="width:20px;height:20px;background: {{ face.skin_tone }}"></div>
-                  <code>{{ face.skin_tone }}</code>
-                  <span class="muted">(label {{ face.tone_label }}, accuracy {{ face.accuracy }})</span>
-                </div>
-              {% endfor %}
-            </div>
-          </div>
+        {% if error %}
+        <div class="error-box">
+          <strong>⚠️ Error:</strong> {{ error }}
+        </div>
         {% endif %}
-        {% if results.product_match %}
-          <div style="margin-top:16px;padding-top:16px;border-top:1px solid #e5e7eb;">
-            <h3 style="margin:0 0 12px 0;">Recommended Products</h3>
-            
-            <!-- Matched Shade -->
-            <div style="margin-bottom:16px;padding:12px;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;">
-              <div style="font-weight:600;margin-bottom:8px;color:#6b7280;font-size:0.875rem;">MATCH</div>
-              <div><strong>{{ results.product_match.brandName }} - {{ results.product_match.productName }}</strong></div>
-              <div class="muted">Shade: {{ results.product_match.shadeName }}</div>
-              <div class="muted">Price: {{ results.product_match.price }}</div>
-              <div style="margin-top:8px;">
-                <a href="{{ results.product_match.url }}" target="_blank" style="color:#2563eb;text-decoration:none;">View Product →</a>
-              </div>
+        {% if results %}
+        <div class="result-section">
+          <div class="skin-tone-display">
+            <div class="skin-tone-title">Detected Skin Tone</div>
+            <div class="swatch-container">
+              <div class="swatch-large" style="background: {{ results.primary_hex }}"></div>
+              <div class="hex-code">{{ results.primary_hex }}</div>
             </div>
-            
-            <!-- Lighter Shade (for concealer) -->
-            {% if results.product_match.lighterShade %}
-            <div style="padding:12px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;">
-              <div style="font-weight:600;margin-bottom:8px;color:#0369a1;font-size:0.875rem;">1 SHADE LIGHTER (RECOMMENDED FOR CONCEALER)</div>
-              <div><strong>{{ results.product_match.lighterShade.brandName }} - {{ results.product_match.lighterShade.productName }}</strong></div>
-              <div class="muted">Shade: {{ results.product_match.lighterShade.shadeName }}</div>
-              <div class="muted">Price: {{ results.product_match.lighterShade.price }}</div>
-              <div style="margin-top:8px;">
-                <a href="{{ results.product_match.lighterShade.url }}" target="_blank" style="color:#2563eb;text-decoration:none;">View Product →</a>
+            {% if results.all_faces %}
+            <div style="margin-top: 1.5rem;">
+              <div class="muted" style="margin-bottom: 0.75rem; font-size: 0.875rem; font-weight: 600;">All Detected Faces</div>
+              <div class="faces-grid">
+                {% for face in results.all_faces %}
+                <div class="face-card">
+                  <div class="swatch-small" style="background: {{ face.skin_tone }}"></div>
+                  <div class="face-info">
+                    <div class="face-hex">{{ face.skin_tone }}</div>
+                    <div class="face-meta">Label: {{ face.tone_label }} • Accuracy: {{ face.accuracy }}%</div>
+                  </div>
+                </div>
+                {% endfor %}
               </div>
             </div>
             {% endif %}
           </div>
+          {% if results.product_match %}
+          <div class="products-section">
+            <div class="products-title">Recommended Products</div>
+            <div class="product-card">
+              <span class="product-badge">Match</span>
+              <div class="product-name">{{ results.product_match.brandName }}<br>{{ results.product_match.productName }}</div>
+              <div class="product-detail">
+                <strong>Shade:</strong> {{ results.product_match.shadeName }}
+              </div>
+              <div class="product-detail">
+                <strong>Price:</strong> {{ results.product_match.price }}
+              </div>
+              <a href="{{ results.product_match.url }}" target="_blank" class="product-link">View Product</a>
+            </div>
+            {% if results.product_match.lighterShade %}
+            <div class="product-card highlighted">
+              <span class="product-badge">⭐ Recommended for Concealer</span>
+              <div class="product-name">{{ results.product_match.lighterShade.brandName }}<br>{{ results.product_match.lighterShade.productName }}</div>
+              <div class="product-detail">
+                <strong>Shade:</strong> {{ results.product_match.lighterShade.shadeName }}
+              </div>
+              <div class="product-detail" style="margin-bottom: 0.25rem;">
+                <strong>Price:</strong> {{ results.product_match.lighterShade.price }}
+              </div>
+              <div class="muted" style="font-size: 0.8125rem; margin-top: 0.5rem;">
+                💡 One shade lighter is recommended for concealer application
+              </div>
+              <a href="{{ results.product_match.lighterShade.url }}" target="_blank" class="product-link">View Product</a>
+            </div>
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
         {% endif %}
       </div>
-      {% endif %}
     </div>
+    <script>
+      const form = document.getElementById('uploadForm');
+      const fileInput = document.getElementById('fileInput');
+      const submitBtn = document.getElementById('submitBtn');
+      const uploadLabel = document.querySelector('.upload-label');
+      fileInput.addEventListener('change', function(e) {
+        if (e.target.files.length > 0) {
+          const fileName = e.target.files[0].name;
+          uploadLabel.querySelector('.upload-text').textContent = fileName;
+          uploadLabel.querySelector('.upload-hint').textContent = 'Click to change file';
+        }
+      });
+      form.addEventListener('submit', function() {
+        submitBtn.textContent = 'Analyzing...';
+        submitBtn.disabled = true;
+      });
+    </script>
   </body>
-</html>
-"""
+</html>"""
 
 
 def extract_results(record: Dict[str, Any]) -> Dict[str, Any]:
