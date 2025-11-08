@@ -260,10 +260,10 @@ INDEX_HTML = """<!doctype html>
       }
       /* Background images with fallback support for PNG/WebP */
       .container.initial-state {
-        background-image: url('/static/images/background-initial.png'), url('/static/images/background-initial.jpg');
+        background-image: url("{{ url_for('static', filename='images/background-initial.jpg') }}");
       }
       .container.file-selected {
-        background-image: url('/static/images/background-selected.png'), url('/static/images/background-selected.jpg');
+        background-image: url("{{ url_for('static', filename='images/background-selected.jpg') }}");
       }
       /* Overlay to reduce opacity of selected background image */
       .background-overlay {
@@ -356,7 +356,7 @@ INDEX_HTML = """<!doctype html>
         justify-content: center;
         padding: 0.8125rem 3rem;
         height: 50px;
-        background: linear-gradient(135deg, #a8d5e2 0%, #b8e0d2 100%);
+        background: #D4F3FF;
         color: #000;
         border: none;
         border-radius: 22px;
