@@ -572,6 +572,31 @@ INDEX_HTML = """<!doctype html>
         .card { padding: 1.5rem; }
         .swatch-large { width: 80px; height: 80px; }
         .hex-code { font-size: 1.25rem; padding: 0.5rem 1rem; }
+        .results-layout {
+          flex-direction: column;
+          gap: 2rem;
+          padding: 1rem;
+        }
+        .results-left {
+          flex: 0 0 auto;
+          width: 100%;
+        }
+        .image-display {
+          width: 100%;
+          max-width: 400px;
+          height: 400px;
+        }
+        .analysis-title {
+          font-size: 2.5rem;
+        }
+        .results-right {
+          flex-direction: column;
+          gap: 2rem;
+          width: 100%;
+        }
+        .product-card-wrapper {
+          width: 100%;
+        }
       }
     </style>
   </head>
