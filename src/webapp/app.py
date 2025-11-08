@@ -4,7 +4,7 @@ import os
 import tempfile
 from typing import List, Dict, Any
 
-from flask import Flask, request, jsonify, render_template_string
+from flask import Flask, request, jsonify, render_template_string, url_for
 from flask_cors import CORS
 
 # Ensure stone package is importable when running directly
@@ -18,7 +18,7 @@ from stone.api import process  # type: ignore
 from webapp.product_matcher import find_product_match  # type: ignore
 
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder='static', static_url_path='/static')
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10MB upload cap for safety
 
@@ -29,6 +29,9 @@ INDEX_HTML = """<!doctype html>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Skin Tone Analyzer | Find Your Perfect Match</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Afacad:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
       :root {
@@ -41,52 +44,412 @@ INDEX_HTML = """<!doctype html>
         --shadow-lg: 0 25px 50px -12px rgba(59, 130, 246, 0.25);
       }
       body {
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
-        background: var(--bg); min-height: 100vh; padding: 2rem 1rem; line-height: 1.6; color: var(--text-primary);
+        font-family: 'Afacad', sans-serif;
+        min-height: 100vh; 
+        background: #c2dcff;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        padding: 2rem 1rem;
+        padding-top: 2rem;
       }
-      .container { max-width: 900px; margin: 0 auto; }
-      .header { text-align: center; margin-bottom: 3rem; animation: fadeInDown 0.6s ease-out; }
-      .header h1 {
-        font-size: 2.5rem; font-weight: 800;
-        background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 50%, #7dd3fc 100%);
-        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-        background-clip: text; margin-bottom: 0.5rem; letter-spacing: -0.02em;
+      body.has-results {
+        background: #c2dcff;
+        padding: 2rem;
+        align-items: flex-start;
+        justify-content: center;
       }
-      .header p { font-size: 1.125rem; color: rgba(30, 58, 138, 0.8); font-weight: 300; }
+      .container {
+        transition: all 0.8s ease-out;
+      }
+      body.has-results .container {
+        display: none !important;
+        visibility: hidden;
+      }
+      body:not(.has-results) .container {
+        position: relative;
+        top: auto;
+        left: auto;
+        transform: translateX(0);
+      }
+      .results-layout {
+        display: flex;
+        gap: 4rem;
+        max-width: 1400px;
+        margin: 0 auto;
+        width: 100%;
+        opacity: 0;
+        animation: fadeIn 0.5s ease-in-out 0.3s forwards;
+        justify-content: center;
+      }
+      .results-left {
+        flex: 0 0 500px;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+        align-items: flex-start;
+        animation: slideInLeft 0.8s ease-out forwards;
+      }
+      @keyframes slideInLeft {
+        from {
+          transform: translateX(-100%);
+          opacity: 0;
+        }
+        to {
+          transform: translateX(0);
+          opacity: 1;
+        }
+      }
+      .analysis-title {
+        font-family: 'Afacad', sans-serif;
+        font-size: 3.5rem;
+        font-weight: 600;
+        color: #4a1c00;
+        margin: 0;
+        margin-top: 15px;
+        margin-bottom: 0.75rem;
+        text-align: center;
+        text-transform: lowercase;
+        line-height: 1;
+        white-space: nowrap;
+        width: 100%;
+      }
+      .image-display {
+        background: #000;
+        border-radius: 24px;
+        width: 500px;
+        height: 500px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        align-self: center;
+      }
+      .image-display img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .start-over-btn {
+        padding: 0.8125rem 2rem;
+        height: 50px;
+        background: #D4F3FF;
+        color: #4a1c00;
+        border: none;
+        border-radius: 22px;
+        font-size: 1.25rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        width: 250px;
+        text-align: center;
+        font-family: 'Afacad', sans-serif;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        align-self: center;
+      }
+      .start-over-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+      }
+      .results-right {
+        flex: 1;
+        display: flex;
+        flex-direction: row;
+        gap: 4rem;
+        animation: slideInRight 0.8s ease-out 0.5s both;
+      }
+      @keyframes slideInRight {
+        from {
+          transform: translateX(100%);
+          opacity: 0;
+        }
+        to {
+          transform: translateX(0);
+          opacity: 1;
+        }
+      }
+      .product-card-wrapper {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+      .product-title {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: #4a1c00;
+        font-family: 'Afacad', sans-serif;
+        margin: 0;
+        text-align: center;
+      }
+      .product-card-new {
+        background: #bad3f5;
+        border-radius: 16px;
+        padding: 2rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        min-height: 400px;
+        text-align: center;
+      }
+      .product-image-placeholder {
+        width: 100%;
+        aspect-ratio: 1;
+        background: #bad3f5;
+        border-radius: 12px;
+        border: 2px solid rgba(74, 28, 0, 0.2);
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .product-image-placeholder img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border-radius: 12px;
+      }
+      .product-info {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        color: #4a1c00;
+        font-family: 'Afacad', sans-serif;
+        align-items: center;
+        text-align: center;
+      }
+      .product-name-new {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: #4a1c00;
+        margin-bottom: 0.5rem;
+      }
+      .product-brand,
+      .product-shade,
+      .product-price {
+        font-size: 1.125rem;
+        color: #4a1c00;
+      }
+      .product-url-link {
+        color: #3b82f6;
+        text-decoration: underline;
+        font-size: 0.9375rem;
+        margin-top: 0.5rem;
+      }
+      .product-url-link:hover {
+        color: #2563eb;
+      }
+      .container { 
+        width: 500px;
+        height: 500px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        z-index: 1;
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+        border-radius: 24px;
+        overflow: hidden;
+        transition: background-image 0.5s ease-in-out;
+      }
+      /* Background images with fallback support for PNG/WebP */
+      .container.initial-state {
+        background-image: url('/static/images/background-initial.png'), url('/static/images/background-initial.jpg');
+      }
+      .container.file-selected {
+        background-image: url('/static/images/background-selected.png'), url('/static/images/background-selected.jpg');
+      }
+      /* Overlay to reduce opacity of selected background image */
+      .background-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 1;
+        pointer-events: none;
+        display: none;
+        border-radius: 24px;
+      }
+      .container.file-selected .background-overlay {
+        display: block;
+      }
+      /* White L-shaped corner decorations */
+      .container::before {
+        content: '';
+        position: absolute;
+        top: 20px;
+        left: 20px;
+        width: 40px;
+        height: 40px;
+        border: 3px solid #fff;
+        border-right: none;
+        border-bottom: none;
+        border-radius: 8px 0 0 0;
+        z-index: 2;
+        pointer-events: none;
+      }
+      .container::after {
+        content: '';
+        position: absolute;
+        bottom: 20px;
+        right: 20px;
+        width: 40px;
+        height: 40px;
+        border: 3px solid #fff;
+        border-left: none;
+        border-top: none;
+        border-radius: 0 0 8px 0;
+        z-index: 2;
+        pointer-events: none;
+      }
+      .corner-top-right,
+      .corner-bottom-left {
+        position: absolute;
+        width: 40px;
+        height: 40px;
+        border: 3px solid #fff;
+        z-index: 2;
+        pointer-events: none;
+      }
+      .corner-top-right {
+        top: 20px;
+        right: 20px;
+        border-left: none;
+        border-bottom: none;
+        border-radius: 0 8px 0 0;
+      }
+      .corner-bottom-left {
+        bottom: 20px;
+        left: 20px;
+        border-right: none;
+        border-top: none;
+        border-radius: 0 0 0 8px;
+      }
+      .upload-section { 
+        text-align: center;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+        padding: 2rem;
+        position: relative;
+        z-index: 2;
+        height: 100%;
+        justify-content: center;
+      }
+      .upload-button-wrapper {
+        position: relative;
+        display: inline-block;
+      }
+      .upload-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.8125rem 3rem;
+        height: 50px;
+        background: linear-gradient(135deg, #a8d5e2 0%, #b8e0d2 100%);
+        color: #000;
+        border: none;
+        border-radius: 22px;
+        font-size: 1.25rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        position: relative;
+        width: 250px;
+        text-align: center;
+        font-family: 'Afacad', sans-serif;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+      }
+      .upload-button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+      }
+      .upload-button input[type="file"] {
+        position: absolute;
+        opacity: 0;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+        top: 0;
+        left: 0;
+      }
+      #actionButtons {
+        display: none;
+        flex-direction: row;
+        gap: 1rem;
+        align-items: center;
+        justify-content: center;
+        position: absolute;
+        bottom: 30px;
+        left: 0;
+        right: 0;
+        width: 100%;
+        z-index: 10;
+        pointer-events: auto;
+      }
+      #submitBtn {
+        padding: 0.8125rem 2rem;
+        height: 50px;
+        background: linear-gradient(135deg, #a8d5e2 0%, #b8e0d2 100%);
+        color: #000;
+        border: none;
+        border-radius: 22px;
+        font-size: 1.25rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        width: 200px;
+        text-align: center;
+        font-family: 'Afacad', sans-serif;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #retakeBtn {
+        padding: 0.8125rem 2rem;
+        height: 50px;
+        background: #69acc7;
+        color: #000;
+        border: none;
+        border-radius: 22px;
+        font-size: 1.25rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        width: 200px;
+        text-align: center;
+        font-family: 'Afacad', sans-serif;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #submitBtn:hover:not(:disabled),
+      #retakeBtn:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+      }
+      #submitBtn:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+      }
       .card {
         background: var(--card-bg); backdrop-filter: blur(10px); border-radius: 24px;
         padding: 2.5rem; box-shadow: var(--shadow-lg); margin-bottom: 2rem;
         animation: fadeInUp 0.6s ease-out; border: 1px solid rgba(255, 255, 255, 0.2);
+        width: 100%;
       }
-      .upload-section { text-align: center; }
-      .upload-label {
-        display: block; cursor: pointer; padding: 3rem 2rem;
-        border: 3px dashed rgba(96, 165, 250, 0.4); border-radius: 16px;
-        background: linear-gradient(135deg, rgba(96, 165, 250, 0.08) 0%, rgba(125, 211, 252, 0.08) 100%);
-        transition: all 0.3s ease; position: relative; overflow: hidden;
-      }
-      .upload-label:hover {
-        border-color: var(--primary);
-        background: linear-gradient(135deg, rgba(96, 165, 250, 0.15) 0%, rgba(125, 211, 252, 0.15) 100%);
-        transform: translateY(-2px); box-shadow: var(--shadow);
-      }
-      .upload-label::before { content: '📸'; font-size: 3rem; display: block; margin-bottom: 1rem; }
-      .upload-label input[type="file"] {
-        position: absolute; opacity: 0; width: 100%; height: 100%; cursor: pointer;
-      }
-      .upload-text { font-size: 1.125rem; font-weight: 600; color: var(--text-primary); margin-bottom: 0.5rem; }
-      .upload-hint { font-size: 0.875rem; color: var(--text-secondary); }
-      button {
-        background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
-        color: white; padding: 1rem 2.5rem; border: none; border-radius: 12px;
-        font-size: 1rem; font-weight: 600; cursor: pointer; transition: all 0.3s ease;
-        box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.4); margin-top: 1.5rem;
-      }
-      button:hover:not(:disabled) {
-        transform: translateY(-2px); box-shadow: 0 10px 15px -3px rgba(59, 130, 246, 0.5);
-      }
-      button:active:not(:disabled) { transform: translateY(0); }
-      button:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
       .error-box {
         padding: 1.25rem 1.5rem;
         background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
@@ -213,75 +576,256 @@ INDEX_HTML = """<!doctype html>
     </style>
   </head>
   <body>
-    <div class="container">
-      <div class="card">
+    <div class="container initial-state">
+      <div class="background-overlay"></div>
+      <div class="corner-top-right"></div>
+      <div class="corner-bottom-left"></div>
         <div class="upload-section">
           <form method="post" action="/analyze" enctype="multipart/form-data" id="uploadForm">
-            <label class="upload-label">
+          <div class="upload-button-wrapper">
+            <button type="button" class="upload-button" id="uploadButton">
+              <span id="buttonText">Upload Image</span>
               <input type="file" name="image" accept="image/*" required id="fileInput">
-              <div class="upload-text">Upload Your Photo</div>
-              <div class="upload-hint">Click or drag an image here • JPG, PNG, WEBP supported</div>
-            </label>
-            <button type="submit" id="submitBtn">Analyze Skin Tone</button>
+            </button>
+          </div>
           </form>
+        </div>
+        <div id="actionButtons">
+          <button type="submit" form="uploadForm" id="submitBtn">Analyze</button>
+          <button type="button" id="retakeBtn">Reupload</button>
         </div>
         {% if error %}
         <div class="error-box">
           <strong>⚠️ Error:</strong> {{ error }}
         </div>
         {% endif %}
+      </div>
+    </div>
         {% if results %}
-        <!-- All data is available but hidden: primary_hex, all_faces, etc. -->
-        <!-- API endpoints (/api/analyze, /api/analyze_base64) return full data -->
-        <div class="result-section">
-          {% if results.product_match %}
-          <div class="products-section">
-            <div class="product-card">
-              <span class="product-badge">Darker Option</span>
-              <div class="product-name">{{ results.product_match.brandName }}<br>{{ results.product_match.productName }}</div>
-              <div class="product-detail">
-                <strong>Shade:</strong> {{ results.product_match.shadeName }}
-              </div>
-              <div class="product-detail">
-                <strong>Price:</strong> {{ results.product_match.price }}
-              </div>
-              <a href="{{ results.product_match.url }}" target="_blank" class="product-link">View Product</a>
-            </div>
-            {% if results.product_match.lighterShade %}
-            <div class="product-card">
-              <span class="product-badge">Lighter Option</span>
-              <div class="product-name">{{ results.product_match.lighterShade.brandName }}<br>{{ results.product_match.lighterShade.productName }}</div>
-              <div class="product-detail">
-                <strong>Shade:</strong> {{ results.product_match.lighterShade.shadeName }}
-              </div>
-              <div class="product-detail">
-                <strong>Price:</strong> {{ results.product_match.lighterShade.price }}
-              </div>
-              <a href="{{ results.product_match.lighterShade.url }}" target="_blank" class="product-link">View Product</a>
-            </div>
-            {% endif %}
-            
-          </div>
+    <div class="results-layout">
+      <div class="results-left">
+        <h2 class="analysis-title">your skai analysis</h2>
+        <div class="image-display">
+          {% if results.uploaded_image %}
+          <img src="{{ results.uploaded_image }}" alt="Uploaded image" />
           {% endif %}
         </div>
+        <button class="start-over-btn" id="startOverBtn">Start Over</button>
+      </div>
+      <div class="results-right">
+          {% if results.product_match %}
+        <div class="product-card-wrapper">
+          <h3 class="product-title">PRODUCT 1</h3>
+          <div class="product-card-new">
+            <div class="product-image-placeholder">
+              {% if results.product_match.image %}
+              <img src="{{ results.product_match.image }}" alt="{{ results.product_match.productName }}" onerror="this.style.display='none'; this.parentElement.style.background='#bad3f5';" />
+              {% endif %}
+            </div>
+            <div class="product-info">
+              <div class="product-name-new">{{ results.product_match.productName }}</div>
+              <div class="product-brand">Brand: {{ results.product_match.brandName }}</div>
+              <div class="product-shade">Shade: {{ results.product_match.shadeName }}</div>
+              <div class="product-price">Price: {{ results.product_match.price }}</div>
+              <a href="{{ results.product_match.url }}" target="_blank" rel="noopener noreferrer" class="product-url-link">URL to buy it on the website</a>
+              </div>
+              </div>
+            </div>
+            {% if results.product_match.lighterShade %}
+        <div class="product-card-wrapper">
+          <h3 class="product-title">PRODUCT 2</h3>
+          <div class="product-card-new">
+            <div class="product-image-placeholder">
+              {% if results.product_match.lighterShade.image %}
+              <img src="{{ results.product_match.lighterShade.image }}" alt="{{ results.product_match.lighterShade.productName }}" onerror="this.style.display='none'; this.parentElement.style.background='#bad3f5';" />
+              {% endif %}
+              </div>
+            <div class="product-info">
+              <div class="product-name-new">{{ results.product_match.lighterShade.productName }}</div>
+              <div class="product-brand">Brand: {{ results.product_match.lighterShade.brandName }}</div>
+              <div class="product-shade">Shade: {{ results.product_match.lighterShade.shadeName }}</div>
+              <div class="product-price">Price: {{ results.product_match.lighterShade.price }}</div>
+              <a href="{{ results.product_match.lighterShade.url }}" target="_blank" rel="noopener noreferrer" class="product-url-link">URL to buy it on the website</a>
+            </div>
+          </div>
+        </div>
+        {% endif %}
         {% endif %}
       </div>
     </div>
+    {% endif %}
     <script>
+      {% if results %}
+      document.body.classList.add('has-results');
+      // Ensure container is hidden when page loads with results
+      const containerOnLoad = document.querySelector('.container');
+      if (containerOnLoad) {
+        containerOnLoad.style.display = 'none';
+        containerOnLoad.style.visibility = 'hidden';
+      }
+      {% endif %}
       const form = document.getElementById('uploadForm');
       const fileInput = document.getElementById('fileInput');
       const submitBtn = document.getElementById('submitBtn');
-      const uploadLabel = document.querySelector('.upload-label');
+      const retakeBtn = document.getElementById('retakeBtn');
+      const actionButtons = document.getElementById('actionButtons');
+      const uploadButton = document.getElementById('uploadButton');
+      const buttonText = document.getElementById('buttonText');
+      const container = document.querySelector('.container');
+      const startOverBtn = document.getElementById('startOverBtn');
+      
+      function resetToInitialState() {
+        // Remove results
+        const existingResults = document.querySelector('.results-layout');
+        if (existingResults) {
+          existingResults.remove();
+        }
+        
+        // Remove has-results class
+        document.body.classList.remove('has-results');
+        
+        // Reset container
+        if (container) {
+          container.classList.remove('file-selected');
+          container.classList.add('initial-state');
+          container.style.backgroundImage = '';
+          container.style.position = 'relative';
+          container.style.top = 'auto';
+          container.style.left = 'auto';
+          container.style.setProperty('display', 'block', 'important');
+          container.style.setProperty('visibility', 'visible', 'important');
+        }
+        
+        // Reset upload button
+        if (uploadButton) {
+          uploadButton.style.display = 'inline-block';
+        }
+        if (buttonText) {
+          buttonText.textContent = 'Upload Image';
+        }
+        if (actionButtons) {
+          actionButtons.style.display = 'none';
+        }
+        if (fileInput) {
+          fileInput.value = '';
+        }
+        if (submitBtn) {
+          submitBtn.disabled = false;
+        }
+        if (retakeBtn) {
+          retakeBtn.disabled = false;
+        }
+      }
+      
+      if (startOverBtn) {
+        startOverBtn.addEventListener('click', function() {
+          resetToInitialState();
+        });
+      }
+      
       fileInput.addEventListener('change', function(e) {
         if (e.target.files.length > 0) {
-          const fileName = e.target.files[0].name;
-          uploadLabel.querySelector('.upload-text').textContent = fileName;
-          uploadLabel.querySelector('.upload-hint').textContent = 'Click to change file';
+          const file = e.target.files[0];
+          const reader = new FileReader();
+          
+          reader.onload = function(event) {
+            // Set the uploaded image as the background
+            container.classList.remove('initial-state');
+            container.classList.add('file-selected');
+            container.style.backgroundImage = `url(${event.target.result})`;
+            
+            // Hide upload button and show action buttons
+            uploadButton.style.display = 'none';
+            actionButtons.style.display = 'flex';
+            submitBtn.textContent = 'Analyze';
+            submitBtn.disabled = false;
+          };
+          
+          reader.readAsDataURL(file);
+        } else {
+          resetToInitialState();
         }
       });
-      form.addEventListener('submit', function() {
+      
+      retakeBtn.addEventListener('click', function() {
+        resetToInitialState();
+      });
+      
+      form.addEventListener('submit', function(e) {
+        e.preventDefault();
+        
         submitBtn.textContent = 'Analyzing...';
         submitBtn.disabled = true;
+        retakeBtn.disabled = true;
+        uploadButton.disabled = true;
+        
+        const formData = new FormData(form);
+        
+        fetch('/analyze', {
+          method: 'POST',
+          body: formData,
+          headers: {
+            'X-Requested-With': 'XMLHttpRequest'
+          }
+        })
+        .then(response => response.text())
+        .then(html => {
+          // Create a temporary div to parse the HTML
+          const tempDiv = document.createElement('div');
+          tempDiv.innerHTML = html;
+          
+          // Remove any existing results
+          const existingResults = document.querySelector('.results-layout');
+          if (existingResults) {
+            existingResults.remove();
+          }
+          
+          // Extract the results section
+          const resultsSection = tempDiv.querySelector('.results-layout');
+          if (resultsSection) {
+            // Add results to the page
+            document.body.appendChild(resultsSection);
+            
+            // Hide container immediately
+            if (container) {
+              container.style.display = 'none';
+              container.style.visibility = 'hidden';
+            }
+            
+            // Add has-results class to hide container and show results
+            document.body.classList.add('has-results');
+            
+            // Hide action buttons
+            actionButtons.style.display = 'none';
+            
+            // Reattach event listener to the Start Over button
+            const newStartOverBtn = document.getElementById('startOverBtn');
+            if (newStartOverBtn) {
+              newStartOverBtn.addEventListener('click', function() {
+                resetToInitialState();
+              });
+            }
+          } else {
+            // Check for error message
+            const errorDiv = tempDiv.querySelector('.error-message');
+            if (errorDiv) {
+              const errorContainer = document.querySelector('.error-container');
+              if (errorContainer) {
+                errorContainer.innerHTML = errorDiv.innerHTML;
+                errorContainer.style.display = 'block';
+              }
+              submitBtn.textContent = 'Analyze';
+              submitBtn.disabled = false;
+              retakeBtn.disabled = false;
+            }
+          }
+        })
+        .catch(error => {
+          console.error('Error:', error);
+          submitBtn.textContent = 'Analyze';
+          submitBtn.disabled = false;
+          retakeBtn.disabled = false;
+        });
       });
     </script>
   </body>
@@ -364,6 +908,14 @@ def analyze():
         extracted = extract_results(result)
         if not extracted["primary_hex"]:
             return render_template_string(INDEX_HTML, error="No face detected. Try another photo.")
+
+        # Encode the uploaded image as base64 for display
+        import base64
+        with open(tmp_path, 'rb') as img_file:
+            img_data = base64.b64encode(img_file.read()).decode('utf-8')
+            img_ext = suffix.lstrip('.')
+            img_mime = f"image/{img_ext}" if img_ext in ['jpg', 'jpeg', 'png', 'gif', 'webp'] else "image/jpeg"
+            extracted['uploaded_image'] = f"data:{img_mime};base64,{img_data}"
 
         return render_template_string(INDEX_HTML, results=extracted)
     finally:

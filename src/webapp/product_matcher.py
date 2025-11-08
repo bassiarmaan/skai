@@ -83,6 +83,14 @@ class ProductMatcher:
         
         url_with_sku = self._build_url_with_sku(base_url, shade_sku_id) if shade_sku_id and base_url else base_url
         
+        # Construct shade-specific product image URL using SKU ID
+        shade_image = ""
+        if shade_sku_id:
+            shade_image = f"https://www.sephora.com/productimages/sku/s{shade_sku_id}-main-zoom.jpg?imwidth=270"
+        else:
+            # Fallback to product-level image if no SKU ID
+            shade_image = product.get("image", "")
+        
         return {
             "productName": product.get("productName"),
             "brandName": product.get("brandName"),
@@ -92,6 +100,7 @@ class ProductMatcher:
             "skuId": shade_sku_id,
             "matchedHex": matched_hex,
             "distance": round(distance, 2),
+            "image": shade_image,
         }
     
     def find_closest_match(self, target_hex: str, include_lighter: bool = True) -> Optional[Dict]:
