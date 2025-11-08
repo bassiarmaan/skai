@@ -201,7 +201,9 @@ The product database includes:
    - **Name**: Your service name
    - **Environment**: Python 3
    - **Build Command**: `pip install -r requirements-web.txt`
-   - **Start Command**: `gunicorn src.webapp.wsgi:application`
+   - **Start Command**: (Render will automatically use the `Procfile` if present, or use: `gunicorn src.webapp.wsgi:application`)
+   
+   **Note**: This project includes a `Procfile` and `render.yaml` for automatic configuration. Render will detect and use these automatically.
 
 4. **Deploy**: Render will automatically deploy on every push to main
 
