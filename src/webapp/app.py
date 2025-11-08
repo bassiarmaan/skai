@@ -260,10 +260,10 @@ INDEX_HTML = """<!doctype html>
       }
       /* Background images with fallback support for PNG/WebP */
       .container.initial-state {
-        background-image: url("{{ url_for('static', filename='images/background-initial.jpg') }}");
+        background-image: url("{{ initial_bg_url }}");
       }
       .container.file-selected {
-        background-image: url("{{ url_for('static', filename='images/background-selected.jpg') }}");
+        background-image: url("{{ selected_bg_url }}");
       }
       /* Overlay to reduce opacity of selected background image */
       .background-overlay {
@@ -871,16 +871,31 @@ def extract_results(record: Dict[str, Any]) -> Dict[str, Any]:
 
 @app.get("/")
 def index():
-    return render_template_string(INDEX_HTML)
+    # Generate static file URLs for background images
+    initial_bg_url = url_for('static', filename='images/background-initial.jpg')
+    selected_bg_url = url_for('static', filename='images/background-selected.jpg')
+    return render_template_string(INDEX_HTML, 
+                                 initial_bg_url=initial_bg_url,
+                                 selected_bg_url=selected_bg_url)
 
 
 @app.post("/analyze")
 def analyze():
+    # Generate static file URLs for background images
+    initial_bg_url = url_for('static', filename='images/background-initial.jpg')
+    selected_bg_url = url_for('static', filename='images/background-selected.jpg')
+    
     if "image" not in request.files:
-        return render_template_string(INDEX_HTML, error="No file uploaded"), 400
+        return render_template_string(INDEX_HTML, 
+                                     error="No file uploaded",
+                                     initial_bg_url=initial_bg_url,
+                                     selected_bg_url=selected_bg_url), 400
     file = request.files["image"]
     if file.filename == "":
-        return render_template_string(INDEX_HTML, error="Empty filename"), 400
+        return render_template_string(INDEX_HTML, 
+                                     error="Empty filename",
+                                     initial_bg_url=initial_bg_url,
+                                     selected_bg_url=selected_bg_url), 400
 
     suffix = os.path.splitext(file.filename)[1] or ".png"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
@@ -903,11 +918,17 @@ def analyze():
             return_report_image=False,
         )
         if "message" in result:
-            return render_template_string(INDEX_HTML, error=result["message"])  # invalid image
+            return render_template_string(INDEX_HTML, 
+                                         error=result["message"],
+                                         initial_bg_url=initial_bg_url,
+                                         selected_bg_url=selected_bg_url)  # invalid image
 
         extracted = extract_results(result)
         if not extracted["primary_hex"]:
-            return render_template_string(INDEX_HTML, error="No face detected. Try another photo.")
+            return render_template_string(INDEX_HTML, 
+                                         error="No face detected. Try another photo.",
+                                         initial_bg_url=initial_bg_url,
+                                         selected_bg_url=selected_bg_url)
 
         # Encode the uploaded image as base64 for display
         import base64
@@ -917,7 +938,10 @@ def analyze():
             img_mime = f"image/{img_ext}" if img_ext in ['jpg', 'jpeg', 'png', 'gif', 'webp'] else "image/jpeg"
             extracted['uploaded_image'] = f"data:{img_mime};base64,{img_data}"
 
-        return render_template_string(INDEX_HTML, results=extracted)
+        return render_template_string(INDEX_HTML, 
+                                     results=extracted,
+                                     initial_bg_url=initial_bg_url,
+                                     selected_bg_url=selected_bg_url)
     finally:
         try:
             os.remove(tmp_path)
