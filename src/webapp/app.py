@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import os
+import json
 import tempfile
+import threading
+from datetime import datetime
 from typing import List, Dict, Any
 
 from flask import Flask, request, jsonify, render_template_string, url_for
@@ -21,6 +24,54 @@ from webapp.product_matcher import find_product_match  # type: ignore
 app = Flask(__name__, static_folder='static', static_url_path='/static')
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10MB upload cap for safety
+
+# Usage tracking
+STATS_FILE = os.path.join(PROJECT_ROOT, "usage_stats.json")
+_stats_lock = threading.Lock()
+
+
+def load_stats() -> Dict[str, Any]:
+    """Load usage statistics from file."""
+    if os.path.exists(STATS_FILE):
+        try:
+            with open(STATS_FILE, 'r') as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {
+        "total_scans": 0,
+        "successful_scans": 0,
+        "failed_scans": 0,
+        "first_scan": None,
+        "last_scan": None,
+    }
+
+
+def save_stats(stats: Dict[str, Any]) -> None:
+    """Save usage statistics to file."""
+    try:
+        with open(STATS_FILE, 'w') as f:
+            json.dump(stats, f, indent=2)
+    except Exception:
+        pass  # Fail silently if we can't write stats
+
+
+def increment_scan(success: bool = True) -> None:
+    """Increment scan counter (thread-safe)."""
+    with _stats_lock:
+        stats = load_stats()
+        stats["total_scans"] = stats.get("total_scans", 0) + 1
+        if success:
+            stats["successful_scans"] = stats.get("successful_scans", 0) + 1
+        else:
+            stats["failed_scans"] = stats.get("failed_scans", 0) + 1
+        
+        now = datetime.utcnow().isoformat()
+        if not stats.get("first_scan"):
+            stats["first_scan"] = now
+        stats["last_scan"] = now
+        
+        save_stats(stats)
 
 
 INDEX_HTML = """<!doctype html>
@@ -950,10 +1001,14 @@ def analyze():
 
         extracted = extract_results(result)
         if not extracted["primary_hex"]:
+            increment_scan(success=False)
             return render_template_string(INDEX_HTML, 
                                          error="No face detected. Try another photo.",
                                          initial_bg_url=initial_bg_url,
                                          selected_bg_url=selected_bg_url)
+
+        # Track successful scan
+        increment_scan(success=True)
 
         # Encode the uploaded image as base64 for display
         import base64
@@ -1024,8 +1079,14 @@ def api_analyze():
             threshold=threshold,
         )
         if "message" in result:
+            increment_scan(success=False)
             return jsonify({"error": result["message"]}), 400
         extracted = extract_results(result)
+        # Track scan
+        if extracted.get("primary_hex"):
+            increment_scan(success=True)
+        else:
+            increment_scan(success=False)
         # Include tuning echo for debugging/comparisons
         return jsonify({
             **extracted,
@@ -1068,15 +1129,123 @@ def api_analyze_base64():
         try:
             result = process(tmp_path, image_type="color", tone_palette="yadon-ostfeld", tone_labels=None)
             if "message" in result:
+                increment_scan(success=False)
                 return jsonify({"error": result["message"]}), 400
-            return jsonify(extract_results(result))
+            extracted = extract_results(result)
+            # Track scan
+            if extracted.get("primary_hex"):
+                increment_scan(success=True)
+            else:
+                increment_scan(success=False)
+            return jsonify(extracted)
         finally:
             try:
                 os.remove(tmp_path)
             except Exception:
                 pass
     except Exception as e:
+        increment_scan(success=False)
         return jsonify({"error": f"Invalid base64 image: {e}"}), 400
+
+
+@app.get("/api/stats")
+def get_stats():
+    """Get usage statistics as JSON."""
+    stats = load_stats()
+    return jsonify(stats)
+
+
+@app.get("/stats")
+def stats_page():
+    """Simple HTML page to view statistics."""
+    stats = load_stats()
+    success_rate = round((stats.get('successful_scans', 0) / max(stats.get('total_scans', 1), 1)) * 100, 1) if stats.get('total_scans', 0) > 0 else 0
+    
+    html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Usage Statistics</title>
+        <style>
+            body {{
+                font-family: Arial, sans-serif;
+                max-width: 800px;
+                margin: 50px auto;
+                padding: 20px;
+                background: #f5f5f5;
+            }}
+            .stats-container {{
+                background: white;
+                padding: 30px;
+                border-radius: 10px;
+                box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            }}
+            h1 {{
+                color: #333;
+                border-bottom: 3px solid #4a90e2;
+                padding-bottom: 10px;
+            }}
+            .stat-item {{
+                margin: 20px 0;
+                padding: 15px;
+                background: #f9f9f9;
+                border-left: 4px solid #4a90e2;
+                border-radius: 5px;
+            }}
+            .stat-label {{
+                font-weight: bold;
+                color: #666;
+                font-size: 14px;
+                text-transform: uppercase;
+            }}
+            .stat-value {{
+                font-size: 32px;
+                color: #333;
+                margin-top: 5px;
+            }}
+            .timestamp {{
+                color: #999;
+                font-size: 12px;
+                margin-top: 5px;
+            }}
+        </style>
+    </head>
+    <body>
+        <div class="stats-container">
+            <h1>📊 Scanner Usage Statistics</h1>
+            
+            <div class="stat-item">
+                <div class="stat-label">Total Scans</div>
+                <div class="stat-value">{stats.get('total_scans', 0)}</div>
+            </div>
+            
+            <div class="stat-item">
+                <div class="stat-label">Successful Scans</div>
+                <div class="stat-value">{stats.get('successful_scans', 0)}</div>
+            </div>
+            
+            <div class="stat-item">
+                <div class="stat-label">Failed Scans</div>
+                <div class="stat-value">{stats.get('failed_scans', 0)}</div>
+            </div>
+            
+            <div class="stat-item">
+                <div class="stat-label">Success Rate</div>
+                <div class="stat-value">{success_rate}%</div>
+            </div>
+            
+            {f'<div class="stat-item"><div class="stat-label">First Scan</div><div class="stat-value" style="font-size: 16px;">{stats.get("first_scan", "N/A")}</div></div>' if stats.get('first_scan') else ''}
+            {f'<div class="stat-item"><div class="stat-label">Last Scan</div><div class="stat-value" style="font-size: 16px;">{stats.get("last_scan", "N/A")}</div></div>' if stats.get('last_scan') else ''}
+            
+            <p style="margin-top: 30px; color: #999; font-size: 12px;">
+                <a href="/">← Back to Scanner</a> | 
+                <a href="/api/stats">View JSON API</a>
+            </p>
+        </div>
+    </body>
+    </html>
+    """
+    return html
 
 
 if __name__ == "__main__":
