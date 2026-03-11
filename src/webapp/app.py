@@ -649,6 +649,54 @@ INDEX_HTML = """<!doctype html>
           width: 100%;
         }
       }
+      .undertone-card {
+        background: #bad3f5;
+        border-radius: 16px;
+        padding: 1.25rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        width: 100%;
+        align-self: center;
+        box-sizing: border-box;
+      }
+      .undertone-label {
+        font-family: 'Afacad', sans-serif;
+        font-size: 1rem;
+        color: #4a1c00;
+        opacity: 0.7;
+        margin: 0;
+      }
+      .undertone-value {
+        font-family: 'Afacad', sans-serif;
+        font-size: 1.4rem;
+        font-weight: 600;
+        color: #4a1c00;
+        margin: 0;
+        text-transform: capitalize;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .undertone-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        display: inline-block;
+        flex-shrink: 0;
+      }
+      .undertone-dot.warm  { background: #e8a045; }
+      .undertone-dot.cool  { background: #7ba7d4; }
+      .undertone-dot.neutral { background: #9e8c7e; }
+      .undertone-depth {
+        font-family: 'Afacad', sans-serif;
+        font-size: 0.95rem;
+        color: #4a1c00;
+        opacity: 0.75;
+        margin: 0;
+        text-transform: capitalize;
+      }
     </style>
   </head>
   <body>
@@ -687,6 +735,17 @@ INDEX_HTML = """<!doctype html>
           {% endif %}
         </div>
         <button class="start-over-btn" id="startOverBtn">Start Over</button>
+        {% if results.undertone_analysis %}
+        <div class="undertone-card">
+          <p class="undertone-label">undertone</p>
+          <p class="undertone-value">
+            <span class="undertone-dot {{ results.undertone_analysis.undertone }}"></span>
+            {{ results.undertone_analysis.undertone }}
+          </p>
+          <p class="undertone-label" style="margin-top:0.25rem;">skin depth</p>
+          <p class="undertone-depth">{{ results.undertone_analysis.skin_depth | replace('_', ' ') }}</p>
+        </div>
+        {% endif %}
       </div>
       <div class="results-right">
           {% if results.product_match %}
@@ -932,12 +991,14 @@ def extract_results(record: Dict[str, Any]) -> Dict[str, Any]:
     
     return {
         "primary_hex": primary_hex,
+        "undertone_analysis": primary.get("undertone_analysis"),
         "all_faces": [
             {
                 "skin_tone": f.get("skin_tone"),
                 "tone_label": f.get("tone_label"),
                 "accuracy": f.get("accuracy"),
                 "dominant_colors": [c.get("color") for c in f.get("dominant_colors", [])],
+                "undertone_analysis": f.get("undertone_analysis"),
             }
             for f in faces
         ],

@@ -310,11 +310,61 @@ export async function POST(req: NextRequest) {
 		
 		const toHex = (v: number) => v.toString(16).padStart(2, "0");
 		const hex = `#${toHex(meanR)}${toHex(meanG)}${toHex(meanB)}`;
-		
-		return NextResponse.json({ 
-			hex, 
-			mean: { r: meanR, g: meanG, b: meanB }, 
+
+		// --- Undertone + ITA analysis ---
+		// Converts RGB → CIE LAB (D65) then classifies undertone and skin depth.
+		function analyzeUndertone(r: number, g: number, b: number) {
+			const linearize = (c: number) => {
+				c = c / 255;
+				return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+			};
+			const rl = linearize(r), gl = linearize(g), bl = linearize(b);
+
+			// Linear RGB → XYZ (D65)
+			const x = rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375;
+			const y = rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750;
+			const z = rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041;
+
+			// XYZ → LAB (D65 reference white)
+			const f = (t: number) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+			const fx = f(x / 0.95047), fy = f(y / 1.0), fz = f(z / 1.08883);
+			const L = 116 * fy - 16;
+			const aStar = 500 * (fx - fy);   // red–green axis
+			const bStar = 200 * (fy - fz);   // yellow–blue axis
+
+			// ITA (Individual Typology Angle) — cosmetic dermatology standard for skin depth
+			const ita = Math.abs(bStar) < 1e-6
+				? (L >= 50 ? 90 : -90)
+				: (Math.atan2(L - 50, bStar) * 180) / Math.PI;
+
+			let skin_depth: string;
+			if (ita > 55) skin_depth = "very_light";
+			else if (ita > 41) skin_depth = "light";
+			else if (ita > 28) skin_depth = "intermediate";
+			else if (ita > 10) skin_depth = "tan";
+			else if (ita > -30) skin_depth = "brown";
+			else skin_depth = "dark";
+
+			// b*/a* ratio: warm = high b* (yellow), cool = high a* (pink/red)
+			const safeA = Math.max(Math.abs(aStar), 0.5);
+			const ratio = bStar / safeA;
+			const undertone = ratio > 1.8 ? "warm" : ratio < 0.9 ? "cool" : "neutral";
+
+			return {
+				undertone,
+				ita: Math.round(ita * 100) / 100,
+				skin_depth,
+				lab: { L: Math.round(L * 100) / 100, a: Math.round(aStar * 100) / 100, b: Math.round(bStar * 100) / 100 },
+			};
+		}
+
+		const undertoneAnalysis = analyzeUndertone(meanR, meanG, meanB);
+
+		return NextResponse.json({
+			hex,
+			mean: { r: meanR, g: meanG, b: meanB },
 			pixels: count,
+			undertone_analysis: undertoneAnalysis,
 			method: "trimmed_mean_auto_skin",
 			maskPreview: `data:image/png;base64,${maskBase64}`,
 			debug: {

@@ -4,6 +4,7 @@ import math
 import re
 import urllib.error
 from pathlib import Path
+from typing import Dict
 from urllib.request import urlopen
 
 import cv2
@@ -390,6 +391,11 @@ def classify(
     result["skin_tone"] = tone_hex
     result["tone_label"] = tone_label
     result["accuracy"] = accuracy
+
+    # Undertone + ITA from the dominant (highest-weight) skin color
+    dominant_bgr = dmnt_colors[0]  # OpenCV stores as BGR
+    dom_b, dom_g, dom_r = (int(round(c)) for c in dominant_bgr)
+    result["undertone_analysis"] = analyze_undertone(dom_r, dom_g, dom_b)
     if not verbose:
         return result, None
 
@@ -453,6 +459,86 @@ def hex_to_bgr(hex_color):
 def rgb_to_hex(rgb_color):
     r, g, b = rgb_color
     return "#%02X%02X%02X" % (r, g, b)
+
+
+def analyze_undertone(r: int, g: int, b: int) -> Dict:
+    """
+    Determine skin undertone (warm/cool/neutral) and depth from an RGB skin color.
+
+    Method:
+      - Convert RGB → CIE LAB (D65 illuminant, standard sRGB linearization)
+      - Undertone: ratio of b* (yellow–blue) to a* (red–green) in LAB space
+          warm  → high b* relative to a* (yellow/golden cast)
+          cool  → low b* relative to a* (pink/red cast)
+          neutral → balanced
+      - ITA (Individual Typology Angle): atan2(L*−50, b*) × 180/π
+          Used in cosmetic science to classify skin depth on a continuous scale.
+
+    Returns a dict with undertone, ita, skin_depth, and raw LAB values.
+    """
+    # sRGB [0–255] → linear light values
+    def _linearize(c: float) -> float:
+        c = c / 255.0
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    rl, gl, bl = _linearize(r), _linearize(g), _linearize(b)
+
+    # Linear RGB → CIE XYZ (D65)
+    x = rl * 0.4124564 + gl * 0.3575761 + bl * 0.1804375
+    y = rl * 0.2126729 + gl * 0.7151522 + bl * 0.0721750
+    z = rl * 0.0193339 + gl * 0.1191920 + bl * 0.9503041
+
+    # XYZ → CIE LAB (D65 reference white: Xn=0.95047, Yn=1.0, Zn=1.08883)
+    def _f(t: float) -> float:
+        return t ** (1.0 / 3.0) if t > 0.008856 else 7.787 * t + 16.0 / 116.0
+
+    fx, fy, fz = _f(x / 0.95047), _f(y / 1.00000), _f(z / 1.08883)
+    L = 116.0 * fy - 16.0
+    a_star = 500.0 * (fx - fy)   # positive = reddish/pink, negative = greenish
+    b_star = 200.0 * (fy - fz)   # positive = yellowish, negative = bluish
+
+    # ITA: Individual Typology Angle (cosmetic dermatology standard)
+    # Range roughly: very light > 55° > light > 41° > intermediate > 28° > tan > 10° > brown > -30° > dark
+    if abs(b_star) < 1e-6:
+        ita = 90.0 if L >= 50 else -90.0
+    else:
+        ita = math.degrees(math.atan2(L - 50.0, b_star))
+
+    if ita > 55:
+        skin_depth = "very_light"
+    elif ita > 41:
+        skin_depth = "light"
+    elif ita > 28:
+        skin_depth = "intermediate"
+    elif ita > 10:
+        skin_depth = "tan"
+    elif ita > -30:
+        skin_depth = "brown"
+    else:
+        skin_depth = "dark"
+
+    # Undertone: b*/a* ratio in LAB
+    # Warm skin has high b* (yellow) relative to a* (red). Cool is the inverse.
+    safe_a = max(abs(a_star), 0.5)  # avoid division by zero; sign doesn't matter for ratio
+    ratio = b_star / safe_a
+
+    if ratio > 1.8:
+        undertone = "warm"
+    elif ratio < 0.9:
+        undertone = "cool"
+    else:
+        undertone = "neutral"
+
+    return {
+        "undertone": undertone,
+        "ita": round(ita, 2),
+        "skin_depth": skin_depth,
+        "lab": {
+            "L": round(L, 2),
+            "a": round(a_star, 2),
+            "b": round(b_star, 2),
+        },
+    }
 
 
 def create_tone_palette_bar(report_image, tone_id, skin_tone_palette, bar_width):
