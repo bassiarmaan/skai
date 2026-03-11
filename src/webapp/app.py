@@ -932,12 +932,14 @@ def extract_results(record: Dict[str, Any]) -> Dict[str, Any]:
     
     return {
         "primary_hex": primary_hex,
+        "undertone_analysis": primary.get("undertone_analysis"),
         "all_faces": [
             {
                 "skin_tone": f.get("skin_tone"),
                 "tone_label": f.get("tone_label"),
                 "accuracy": f.get("accuracy"),
                 "dominant_colors": [c.get("color") for c in f.get("dominant_colors", [])],
+                "undertone_analysis": f.get("undertone_analysis"),
             }
             for f in faces
         ],
