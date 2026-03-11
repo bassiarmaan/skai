@@ -1,0 +1,18 @@
+# Minimal, server-friendly deps (no GUI, headless OpenCV)
+# Build tools first
+setuptools>=65.6.3
+wheel
+# Core dependencies
+opencv-python-headless~=4.10.0.84
+numpy~=2.2.1
+colormath~=3.0.0
+packaging~=24.2
+requests~=2.32.3
+colorama>=0.4.6
+Flask~=3.0
+Flask-Cors~=5.0
+gunicorn~=21.2.0
+Pillow>=10.0.0
+# Optional: tqdm for logs (safe to keep)
+tqdm~=4.67.1
+
