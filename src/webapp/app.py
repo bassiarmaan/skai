@@ -309,12 +309,12 @@ INDEX_HTML = """<!doctype html>
         overflow: hidden;
         transition: background-image 0.5s ease-in-out;
       }
-      /* Background images with fallback support for PNG/WebP */
+      /* Background: use gradients so page works without static image files */
       .container.initial-state {
-        background-image: url("{{ initial_bg_url }}");
+        background: linear-gradient(160deg, #a8d0f0 0%, #c2dcff 50%, #dbeafe 100%);
       }
       .container.file-selected {
-        background-image: url("{{ selected_bg_url }}");
+        background: linear-gradient(160deg, #93c5fd 0%, #bfdbfe 100%);
       }
       /* Overlay to reduce opacity of selected background image */
       .background-overlay {
