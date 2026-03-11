@@ -34,3 +34,39 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Skin Tone Hex Extractor
+
+- Upload a face photo
+- Server calls Replicate `fermatresearch/bisenet-faces` to get a face parsing mask
+- Keep only the skin class and compute mean RGB from the original image
+- Return hex (e.g. `#c48f76`) and show a swatch
+
+### Setup
+
+1) Configure Replicate API token
+
+```bash
+# .env.local
+REPLICATE_API_TOKEN=YOUR_TOKEN_HERE
+```
+
+You can test your token works:
+
+```bash
+curl https://api.replicate.com/v1/account -H "Authorization: Bearer $REPLICATE_API_TOKEN"
+```
+
+2) Install dependencies and run
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000
+
+### Notes
+
+- Assumes the mask uses common face parsing IDs where `skin` is class id `1`. If your outputs differ, update `SKIN_CLASS_ID` in `src/app/api/skin/route.ts`.
+- Processing is done server-side with `sharp`. Files are not persisted.

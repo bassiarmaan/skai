@@ -1,0 +1,2 @@
+# Add these lines to your existing requirements-web.txt (or merge duplicates)
+replicate>=0.25.0
